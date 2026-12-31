@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>乱象棋 — Improved Chinese Chess</title>
+<style>
+:root{color-scheme:dark;--bg:#11151b;--panel:#1c2530;--ink:#edf2f7;--muted:#aab6c4;--gold:#e4b85c;--red:#e66b63;--blue:#78b7e8;--line:#344353;--soft:#111a23}
+:root[data-theme="light"]{color-scheme:light;--bg:#edf1f5;--panel:#ffffff;--ink:#17212b;--muted:#526171;--gold:#95620c;--red:#b42318;--blue:#245b8a;--line:#c5d0db;--soft:#f1f5f9}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#243344,var(--bg) 65%);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;padding:34px 26px 26px}
+:root[data-theme="light"] body{background:radial-gradient(circle at top,#fff,var(--bg) 70%)}
+main{width:min(100%,1500px);margin:0 auto;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:16px;align-items:start}
+h1{font-size:clamp(25px,4vw,38px);margin:0 0 5px}h1 span{color:var(--gold)}.sub{color:var(--muted);margin:0 0 18px}
+.panel{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:13px;box-shadow:0 14px 40px #0005}
+ .board-wrap{width:100%;max-width:760px;margin:0 auto;position:relative}
+#board{isolation:isolate;width:100%;position:relative;display:block;aspect-ratio:9/10;background:linear-gradient(135deg,#e2c58e,#cba66a);border:8px solid #8c6237;outline:3px solid #4b3420;box-shadow:inset 0 0 0 5px #b58a50,0 8px 28px #0007;touch-action:manipulation;overflow:hidden}
+#board-art{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:block}
+.board-line{stroke:#785a36;stroke-width:2.3;fill:none;vector-effect:non-scaling-stroke}
+.palace-line{stroke:#785a36;stroke-width:2.3;fill:none;vector-effect:non-scaling-stroke}
+.river-band{fill:#e3c895;fill-opacity:.82;stroke:#987347;stroke-width:1.5}
+.river-label{fill:#76502d;font:700 30px 'Noto Serif CJK SC','Songti SC',serif;letter-spacing:10px;text-anchor:middle}
+.range2-diamond{fill:#e9a43a;fill-opacity:.25;stroke:#c08024;stroke-opacity:.55;stroke-width:2.5}
+.range1-diamond{fill:#e34e3f;fill-opacity:.32;stroke:#b63830;stroke-opacity:.7;stroke-width:2.5}
+.piece-button{position:absolute;z-index:10;left:var(--px);top:var(--py);transform:translate(-50%,-50%);width:10.4%;height:9.4%;display:grid;place-items:center;min-width:0;border:0;padding:0;background:transparent;color:#21180e;cursor:pointer;touch-action:manipulation}
+.piece-button:focus-visible{outline:3px solid #2563eb;outline-offset:2px;border-radius:50%}
+.piece-button.selected{background:#f6dc6977;border-radius:50%;box-shadow:0 0 0 3px #f6dc69}
+.piece-button.legal:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:22%;aspect-ratio:1;border-radius:50%;background:#247c4bcc;z-index:3;pointer-events:none}
+/* Capture destinations get a prominent ring drawn ABOVE the piece token. */
+.piece-button.legal.capture:after{width:94%;height:94%;aspect-ratio:auto;border-radius:50%;background:rgba(163,60,50,.10);border:4px solid #b42318;box-shadow:0 0 0 2px rgba(255,238,214,.85),0 0 12px rgba(180,35,24,.65);box-sizing:border-box;z-index:3}
+.piece-button.last{background:#e6c34c66;border-radius:50%}
+.piece{position:relative;z-index:2;visibility:visible;opacity:1;place-self:center;width:82%;height:88%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 28%,#fff4d4,#d8b77a 72%);border:3px solid #704d28;box-shadow:0 2px 3px #3b291c88;font-family:'Noto Serif CJK SC','Songti SC',serif;font-size:clamp(17px,3.5vw,36px);font-weight:800;line-height:1;pointer-events:none}
+.piece-button{transition:background .12s ease,box-shadow .12s ease}
+.move-ghost{position:absolute;z-index:30;left:var(--gx);top:var(--gy);width:10.4%;height:9.4%;display:grid;place-items:center;transform:translate(-50%,-50%);pointer-events:none}
+.move-ghost .piece{width:82%;height:88%;font-size:clamp(17px,3.5vw,36px)}
+.cannonball{position:absolute;z-index:40;left:var(--gx);top:var(--gy);width:3.2%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 30% 25%,#fff7d6 0 12%,#333 28%,#090b0e 75%);border:2px solid #f1d18b;box-shadow:0 0 10px 4px #ffb347aa,0 2px 5px #0009;pointer-events:none}
+.piece.red{color:#a3211c}.piece.black{color:#172b3b}.piece.promoted{background:radial-gradient(circle at 35% 28%,#fff7c7,#d6c27a 72%);border-color:#9a762e}
+/* Pictograms keep the standard wooden rim; only the inner face identifies the side. */
+.piece.pictogram{border:3px solid #704d28;background:radial-gradient(circle at 35% 28%,#fff4d4,#d8b77a 72%);color:#202735;text-shadow:0 1px 1px #fff9;box-shadow:0 2px 3px #3b291c88}
+.piece.pictogram.red{background:radial-gradient(circle at 35% 28%,#ffd9d3,#c9473d 78%);color:#64150f}
+.piece.pictogram.black{background:radial-gradient(circle at 35% 28%,#dcecff,#426f9f 78%);color:#102b4b}
+.piece.pictogram.promoted{border-style:double;border-width:5px}
+.coord{position:absolute;font:10px system-ui;color:#5a4328;opacity:.9;pointer-events:none;z-index:4}.coord.file{bottom:1%;right:1%}.coord.rank{top:1%;left:1%}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button.action{border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:9px 13px;border-radius:9px;font-weight:650;cursor:pointer}
+select.action{font:inherit}button.action:hover{background:var(--line)}button.action:disabled{opacity:.4;cursor:not-allowed}
+#status{font-size:17px;font-weight:750;margin-bottom:8px}#detail{color:var(--muted);min-height:42px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.legend div{background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:8px;font-size:13px}
+.legend b{color:var(--gold)}.mini-icon{display:inline-grid;place-items:center;width:30px;height:30px;margin-right:7px;vertical-align:middle;border:2px solid #8d693e;border-radius:50%;background:radial-gradient(circle at 35% 25%,#fff1cf,#cba66a);color:#a3211c;font:800 20px "Noto Serif CJK SC","Songti SC",serif;box-shadow:0 2px 3px #0005}.rules{margin:0;padding-left:19px;color:var(--ink)}.rules li{margin:0 0 8px}.tag{display:inline-block;border-radius:5px;padding:1px 6px;background:#35495d;color:#dceaf7;font-size:11px;font-weight:700}
+#log{max-height:210px;overflow:auto;padding-left:22px;color:var(--muted);font-variant-numeric:tabular-nums}
+.small{font-size:12px;color:var(--muted)}
+.settings-dialog{width:min(92vw,460px);border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--panel);color:var(--ink);box-shadow:0 24px 70px #0007}.settings-dialog::backdrop{background:#0009}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0}.setting-row label{font-weight:650}.settings-dialog select{min-width:170px}.warning{color:#f0c878}
+@media(max-width:900px){body{padding:22px 12px 12px}main{grid-template-columns:minmax(0,1fr)}.panel{padding:12px}.board-wrap{max-width:680px}}
+@media(min-width:901px){aside.panel{padding:14px}aside .rules{font-size:14px;line-height:1.42}aside .rules li{margin-bottom:7px}}
+</style>
+</head>
+<body>
+<main>
+<section>
+<h1><span>乱象棋</span> — Improved Xiangqi</h1>
+<p class="sub">A local, two-player hot-seat game. The rules are gloriously questionable.</p>
+<div class="panel">
+ <div id="status">Red to move</div><div id="detail">Select one of your pieces, then choose a highlighted destination.</div>
+ <div class="board-wrap"><div id="board" role="grid" aria-label="Chinese chess board"><svg id="range-overlay" viewBox="0 0 900 1000" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
+ <div class="controls">
+  <button class="action" id="undo">Undo</button><button class="action" id="restart">Restart</button><button class="action" id="open-settings">Settings</button>
+ </div>
+ <p class="small">Red starts at the bottom. Pieces occupy the line intersections. Green dots are legal moves; red rings are captures.</p>
+</div>
+</section>
+<aside class="panel" id="info-panel">
+ <section id="history-section"><h3 id="history-heading">Move history</h3><ol id="log"></ol></section>
+ <section id="piecekey-section"><h3 id="piecekey-heading">Piece symbols</h3><div class="legend" id="piece-key"></div></section>
+ <section id="rules-section"><h3 id="rules-heading">House rules</h3><ul class="rules" id="rules-list"></ul><p class="small warning" id="interpretation"></p></section>
+ <section id="ranges-section"><h3 id="ranges-heading">Cannon exclusion ranges</h3><div class="legend" id="range-key"></div><p class="small" id="range-info"></p></section>
+</aside>
+</main>
+<dialog class="settings-dialog" id="settings-dialog">
+ <h2 id="settings-heading">Settings</h2>
+ <div class="setting-row"><label for="theme-select" id="theme-label">Theme</label><select class="action" id="theme-select"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+ <div class="setting-row"><label for="display-select" id="display-label">Piece display</label><select class="action" id="display-select"><option value="chinese">Chinese characters</option><option value="pictograms">Pictograms</option></select></div>
+ <div class="setting-row"><label for="language" id="language-label">Language</label><select class="action" id="language"><option value="en">English</option><option value="vi">Tiếng Việt</option><option value="zh">简体中文</option><option value="zh-Hant">繁體中文</option></select></div>
+ <div class="controls"><button class="action" id="close-settings">Done</button></div>
+</dialog>
+<script>
+const files="abcdefghi";
+const glyph={soldier:["兵","卒"],promoted:["尉","校"],horse:["馬","傌"],dismounted:["摔","跌"],elephant:["相","象"],cannon:["炮","砲"],chariot:["車","俥"],guard:["仕","士"],king:["帥","將"]};
+const pictogram={soldier:"🪖",promoted:"⚔️",horse:"🐎",dismounted:"🥾",elephant:"🐘",cannon:"💣",chariot:"🛞",guard:"🛡️",king:"👑"};
+let displayMode="chinese";
+let language="en";
+let currentTheme="dark";
+function applyTheme(theme){
+ currentTheme=theme==="light"?"light":"dark";
+ const root=document.documentElement;
+ root.setAttribute("data-theme",currentTheme);
+ root.style.colorScheme=currentTheme;
+ const vars=currentTheme==="light"?{bg:"#edf1f5",panel:"#ffffff",ink:"#17212b",muted:"#526171",gold:"#95620c",red:"#b42318",blue:"#245b8a",line:"#c5d0db",soft:"#f1f5f9"}:{bg:"#11151b",panel:"#1c2530",ink:"#edf2f7",muted:"#aab6c4",gold:"#e4b85c",red:"#e66b63",blue:"#78b7e8",line:"#344353",soft:"#111a23"};
+ for(const [key,value] of Object.entries(vars)) root.style.setProperty("--"+key,value);
+ document.body.style.background=currentTheme==="light"?"radial-gradient(circle at top,#ffffff,#edf1f5 70%)":"radial-gradient(circle at top,#243344,#11151b 65%)";
+ const picker=document.getElementById("theme-select");if(picker)picker.value=currentTheme;
+}
+const i18n={
+ en:{title:"Improved Xiangqi",subtitle:"A local, two-player hot-seat game. The rules are gloriously questionable.",redTurn:"Red to move",blackTurn:"Black to move",check:" · CHECK",checkmateRed:"Red is checkmated. Black wins!",checkmateBlack:"Black is checkmated. Red wins!",stalemate:"Stalemate — draw.",select:"Select one of your pieces, then choose a highlighted destination.",choose:"Choose a highlighted destination.",last:"Last move",undo:"Undo",restart:"Restart",display:"Display",chinese:"Chinese characters",pictograms:"Pictograms",symbols:"Movement symbols",ranges:"Cannon exclusion ranges",moveHistory:"Move history",rules:"House rules",language:"Language",footnote:"Red starts at the bottom. Pieces occupy the line intersections. Green dots are legal moves; red rings are captures.",range1:"Red · Range 1",range2:"Amber · Range 2",range1desc:"Horsemen cannot end within Manhattan distance 1 of a Cannon.",range2desc:"Elephants cannot end within Manhattan distance 2 of a Cannon.",rangeInfo:"Both zones are shown around every Cannon. The red zone is inside the amber zone.",interpretation:"Interpretation: “pass the enemy pawn line” means reach a rank beyond the rank where the enemy Soldiers started. Cannon exclusion zones restrict destination squares, not transit squares.",pieceKey:"Piece symbols",settings:"Settings",theme:"Theme",dark:"Dark",light:"Light",pieceDisplay:"Piece display",done:"Done",soldierName:"Soldier",promotedName:"Promoted Soldier",horseName:"Horseman",dismountedName:"Dismounted Horseman",elephantName:"Elephant",cannonName:"Cannon",chariotName:"Chariot",guardName:"Bodyguard",kingName:"Emperor",keyLines:["兵 / 卒 — Soldier → 尉 / 校 — promoted","馬 / 傌 — Horseman → 摔 / 跌 — dismounted","相 / 象 — Elephant","炮 / 砲 — Cannon","車 / 俥 — Chariot","仕 / 士 — Bodyguard","帥 / 將 — Emperor","Cannon captures remotely and stays put."],ruleItems:["<b>Soldiers:</b> move forward or sideways immediately. After passing the enemy's original Soldier rank, flip into a one-step unit that moves in all 8 directions.","<b>Horsemen:</b> move one diagonal step first, then one orthogonal step; the diagonal intermediate intersection must be empty. Cannot cross the river or end within Manhattan distance 1 of a Cannon. The first non-Cannon capture flips the Horseman into a promoted Soldier and bounces the attacker back. A Cannon capture eliminates it.","<b>Elephants:</b> move 1 or 2 tiles diagonally, or 1 tile orthogonally. A two-step diagonal is blocked if its intermediate intersection is occupied. Can cross the river and enter Palaces. Cannot end within Manhattan distance 2 of a Cannon.","<b>Cannons:</b> move normally and capture by jumping exactly one screen, but remain in place when capturing. Maximum firing range is 6 tiles. Ordinary Cannon movement is unrestricted.","<b>Chariots:</b> standard orthogonal movement, but cannot enter either Palace.","<b>Palaces:</b> both 3×3 palace grids have diagonal guide lines. Elephants may enter; Chariots may not. Bodyguards and Emperors retain their standard palace movement. The face-to-face Emperor rule is removed."]},
+ vi:{title:"Cờ Tướng Cải Tiến",subtitle:"Trò chơi hai người chơi luân phiên trên cùng thiết bị. Bộ luật có phần khác thường.",redTurn:"Đỏ đi",blackTurn:"Đen đi",check:" · CHIẾU",checkmateRed:"Đỏ bị chiếu hết. Đen thắng!",checkmateBlack:"Đen bị chiếu hết. Đỏ thắng!",stalemate:"Hết nước đi — hòa.",select:"Chọn một quân của bạn, sau đó chọn giao điểm được tô sáng.",choose:"Chọn một giao điểm được tô sáng.",last:"Nước đi trước",undo:"Hoàn tác",restart:"Chơi lại",display:"Hiển thị",chinese:"Chữ Hán",pictograms:"Hình biểu tượng",symbols:"Ký hiệu di chuyển",ranges:"Vùng cấm quanh Pháo",moveHistory:"Lịch sử nước đi",rules:"Luật biến thể",language:"Ngôn ngữ",footnote:"Quân Đỏ ở phía dưới. Các quân nằm trên giao điểm của đường kẻ. Chấm xanh là nước đi hợp lệ; vòng đỏ là nước ăn quân.",range1:"Đỏ · Phạm vi 1",range2:"Vàng hổ phách · Phạm vi 2",range1desc:"Mã không được kết thúc nước đi cách Pháo 1 ô Manhattan trở xuống.",range2desc:"Tượng không được kết thúc nước đi cách Pháo 2 ô Manhattan trở xuống.",rangeInfo:"Cả hai vùng được hiển thị quanh mọi quân Pháo. Vùng đỏ nằm bên trong vùng vàng.",interpretation:"Cách hiểu: “vượt qua hàng Tốt của đối phương” nghĩa là đi đến hàng nằm xa hơn hàng xuất phát ban đầu của Tốt đối phương. Vùng cấm của Pháo chỉ hạn chế ô kết thúc, không hạn chế ô đi xuyên qua.",pieceKey:"Biểu tượng quân cờ",settings:"Cài đặt",theme:"Giao diện",dark:"Tối",light:"Sáng",pieceDisplay:"Kiểu hiển thị quân cờ",done:"Xong",soldierName:"Tốt",promotedName:"Tốt thăng cấp",horseName:"Mã",dismountedName:"Mã mất ngựa",elephantName:"Tượng",cannonName:"Pháo",chariotName:"Xe",guardName:"Sĩ",kingName:"Tướng",keyLines:["兵 / 卒 — Tốt → 尉 / 校 — Tốt thăng cấp","馬 / 傌 — Mã → 摔 / 跌 — Mã mất ngựa","相 / 象 — Tượng","炮 / 砲 — Pháo","車 / 俥 — Xe","仕 / 士 — Sĩ","帥 / 將 — Tướng","Pháo ăn quân từ xa và không di chuyển."],ruleItems:["<b>Tốt:</b> được đi tiến hoặc đi ngang ngay từ đầu. Sau khi vượt qua hàng Tốt xuất phát ban đầu của đối phương, Tốt lật mặt và đi một ô theo cả 8 hướng.","<b>Mã:</b> đi chéo một ô trước, sau đó đi thẳng một ô; giao điểm chéo trung gian phải trống. Không được qua sông hoặc kết thúc trong phạm vi Manhattan 1 ô tính từ Pháo. Khi bị quân không phải Pháo ăn lần đầu, Mã lật thành Tốt thăng cấp và đẩy quân tấn công trở lại. Pháo ăn Mã thì Mã bị loại ngay.","<b>Tượng:</b> đi chéo 1 hoặc 2 ô, hoặc đi thẳng 1 ô. Nước chéo 2 ô bị chặn nếu giao điểm trung gian có quân. Được qua sông và vào cung. Không được kết thúc trong phạm vi Manhattan 2 ô tính từ Pháo.","<b>Pháo:</b> di chuyển bình thường và ăn quân bằng cách nhảy qua đúng một quân làm ngòi, nhưng không rời vị trí khi ăn. Tầm bắn tối đa là 6 ô. Di chuyển thường của Pháo không bị giới hạn tầm.","<b>Xe:</b> di chuyển ngang dọc như thường lệ nhưng không được vào bất kỳ cung nào.","<b>Cung:</b> cả hai cung 3×3 đều có đường chéo hướng dẫn. Tượng được vào cung; Xe thì không. Sĩ và Tướng giữ cách đi trong cung như luật chuẩn. Bỏ luật hai Tướng nhìn mặt nhau."]},
+ zh:{title:"改良象棋",subtitle:"本地双人轮流对弈。规则相当离经叛道。",redTurn:"红方走棋",blackTurn:"黑方走棋",check:" · 将军",checkmateRed:"红方被将死，黑方胜！",checkmateBlack:"黑方被将死，红方胜！",stalemate:"无棋可走，和棋。",select:"选择己方棋子，再选择高亮的落点。",choose:"请选择高亮的落点。",last:"上一步",undo:"悔棋",restart:"重新开始",display:"显示方式",chinese:"汉字",pictograms:"图标",symbols:"走法符号",ranges:"炮的禁入范围",moveHistory:"走棋记录",rules:"变体规则",language:"语言",footnote:"红方在下方。棋子位于线条交点。绿色圆点表示合法移动；红色圆环表示可以吃子。",range1:"红色 · 1格范围",range2:"琥珀色 · 2格范围",range1desc:"马不能停在与炮的曼哈顿距离小于或等于1格的位置。",range2desc:"象不能停在与炮的曼哈顿距离小于或等于2格的位置。",rangeInfo:"每门炮周围都会显示这两个区域。红色区域位于琥珀色区域内侧。",interpretation:"规则解释：“越过敌方兵线”指到达比敌方兵最初所在横线更远的一条横线。炮的禁入范围只限制落点，不限制经过的格点。",pieceKey:"棋子图示",settings:"设置",theme:"主题",dark:"深色",light:"浅色",pieceDisplay:"棋子显示方式",done:"完成",soldierName:"兵",promotedName:"升变兵",horseName:"马",dismountedName:"下马棋子",elephantName:"象",cannonName:"炮",chariotName:"车",guardName:"仕",kingName:"将",keyLines:["兵 / 卒 — 兵 → 尉 / 校 — 升级兵","馬 / 傌 — 马 → 摔 / 跌 — 下马马","相 / 象 — 象","炮 / 砲 — 炮","車 / 俥 — 车","仕 / 士 — 士","帥 / 將 — 将","炮远程吃子后仍停留原位。"],ruleItems:["<b>兵：</b>从开局即可向前或横向移动。越过敌方兵最初所在横线后，翻面成为可向八个方向移动一格的棋子。","<b>马：</b>先走一格斜线，再走一格直线；斜向中间交点必须为空。不能过河，也不能停在与炮的曼哈顿距离小于或等于1格的位置。首次被非炮棋子吃掉时，马翻面成为升级兵，并将攻击者弹回。被炮吃掉则直接出局。","<b>象：</b>可斜走1格或2格，也可直走1格。斜走2格时，中间交点有棋子便不能通过。可以过河并进入九宫。不能停在与炮的曼哈顿距离小于或等于2格的位置。","<b>炮：</b>正常移动；吃子时必须隔着恰好一个炮架，但吃子后炮不移动。最大射程为6格。炮的普通移动不受射程限制。","<b>车：</b>保持标准横竖移动，但不能进入任何一方的九宫。","<b>九宫：</b>双方3×3九宫均绘有斜线。象可以进入九宫，车不能。仕和将保持标准九宫走法。取消将帅照面的规则。"]},
+ "zh-Hant":{title:"改良象棋",subtitle:"本地雙人輪流對弈。規則相當離經叛道。",redTurn:"紅方走棋",blackTurn:"黑方走棋",check:" · 將軍",checkmateRed:"紅方被將死，黑方勝！",checkmateBlack:"黑方被將死，紅方勝！",stalemate:"無棋可走，和棋。",select:"選擇己方棋子，再選擇高亮的落點。",choose:"請選擇高亮的落點。",last:"上一步",undo:"悔棋",restart:"重新開始",display:"顯示方式",chinese:"漢字",pictograms:"圖示",symbols:"走法符號",ranges:"炮的禁入範圍",moveHistory:"走棋記錄",rules:"變體規則",language:"語言",footnote:"紅方在下方。棋子位於線條交點。綠色圓點表示合法移動；紅色圓環表示可以吃子。",range1:"紅色 · 1格範圍",range2:"琥珀色 · 2格範圍",range1desc:"馬不能停在與炮的曼哈頓距離小於或等於1格的位置。",range2desc:"象不能停在與炮的曼哈頓距離小於或等於2格的位置。",rangeInfo:"每門炮周圍都會顯示這兩個區域。紅色區域位於琥珀色區域內側。",interpretation:"規則解釋：「越過敵方兵線」指到達比敵方兵最初所在橫線更遠的一條橫線。炮的禁入範圍只限制落點，不限制經過的格點。",pieceKey:"棋子圖示",settings:"設定",theme:"主題",dark:"深色",light:"淺色",pieceDisplay:"棋子顯示方式",done:"完成",soldierName:"兵",promotedName:"升變兵",horseName:"馬",dismountedName:"下馬棋子",elephantName:"象",cannonName:"炮",chariotName:"車",guardName:"仕",kingName:"將",symbolLegend:{soldier:"↑ 前進 · ↔ 橫移",promoted:"✣ 八方向各一步",horse:"L 斜向一步，再直向一步",dismounted:"✣ 八方向各一步",elephant:"◇ 斜向1–2步 · 直向1步",cannon:"↕ ↔ 炮架吃子 · 射程6",chariot:"↕ ↔ 直線移動",guard:"✕ 斜向一步",king:"＋ 直向一步"},ruleItems:["<b>兵：</b>從開局即可向前或橫向移動。越過敵方兵最初所在橫線後，翻面成為可向八個方向移動一格的棋子。","<b>馬：</b>先走一格斜線，再走一格直線；斜向中間交點必須為空。不能過河，也不能停在與炮的曼哈頓距離小於或等於1格的位置。首次被非炮棋子吃掉時，馬翻面成為升變兵，並將攻擊者彈回。被炮吃掉則直接出局。","<b>象：</b>可斜走1格或2格，也可直走1格。斜走2格時，中間交點有棋子便不能通過。可以過河並進入九宮。不能停在與炮的曼哈頓距離小於或等於2格的位置。","<b>炮：</b>正常移動；吃子時必須隔著恰好一個炮架，但吃子後炮不移動。最大射程為6格。炮的普通移動不受射程限制。","<b>車：</b>保持標準橫豎移動，但不能進入任何一方的九宮。","<b>九宮：</b>雙方3×3九宮均繪有斜線。象可以進入九宮，車不能。仕和將保持標準九宮走法。取消將帥照面的規則。"]}
+};
+const tr=k=>i18n[language][k]||i18n.en[k]||k;
+function localize(){
+ document.documentElement.lang=language;
+ document.querySelector('h1').innerHTML=`<span>乱象棋</span> — ${tr('title')}`;
+ document.querySelector('.sub').textContent=tr('subtitle');
+ document.getElementById('undo').textContent=tr('undo');document.getElementById('restart').textContent=tr('restart');
+ document.getElementById('open-settings').textContent=tr('settings');
+ document.getElementById('settings-heading').textContent=tr('settings');
+ document.getElementById('theme-label').textContent=tr('theme');
+ document.getElementById('display-label').textContent=tr('pieceDisplay');
+ if(displayMode!=='pictograms')displayMode='chinese';
+ document.getElementById('language-label').textContent=tr('language');
+ document.getElementById('close-settings').textContent=tr('done');
+ document.getElementById('language').value=language;
+ document.getElementById('theme-select').options[0].text=tr('dark');document.getElementById('theme-select').options[1].text=tr('light');
+ const ds=document.getElementById('display-select');ds.options[0].text=tr('chinese');ds.options[1].text=tr('pictograms');ds.value=displayMode;
+ document.getElementById('history-heading').textContent=tr('moveHistory');
+ document.getElementById('piecekey-heading').textContent=tr('pieceKey');
+ document.getElementById('rules-heading').textContent=tr('rules');
+ document.getElementById('ranges-heading').textContent=tr('ranges');
+ document.getElementById('rules-list').innerHTML=i18n[language].ruleItems.map(x=>`<li>${x}</li>`).join('');
+ document.getElementById('interpretation').textContent=tr('interpretation');
+ document.getElementById('range-info').textContent=tr('rangeInfo');
+ document.getElementById('range-key').innerHTML=`<div><b style="color:#ef7568">${tr('range1')}</b><br>${tr('range1desc')}</div><div><b style="color:#e9a43a">${tr('range2')}</b><br>${tr('range2desc')}</div>`;
+ const keyTypes=['soldier','promoted','horse','dismounted','elephant','cannon','chariot','guard','king'];
+ document.getElementById('piece-key').innerHTML=keyTypes.map(t=>{const icon=displayMode==='pictograms'?pictogram[t]:glyph[t][0];return `<div><b>${icon}</b> ${tr(t+'Name')}</div>`}).join('');
+ document.querySelector('section .panel>.small').textContent=tr('footnote');
+ render();
+}
+const pieceMark=p=>displayMode==="pictograms"?pictogram[p.t]:glyph[p.t][p.c===1?0:1];
+function addPieceArtwork(span,p){span.textContent=pieceMark(p);}
+const pieceClasses=p=>"piece piece-"+p.t+" "+(p.c===1?"red":"black")+( ["promoted","dismounted"].includes(p.t)?" promoted":"")+(displayMode==="pictograms"?" pictogram":"");
+const initial=[
+ ["chariot",0,0],["horse",1,0],["elephant",2,0],["guard",3,0],["king",4,0],["guard",5,0],["elephant",6,0],["horse",7,0],["chariot",8,0],
+ ["cannon",1,2],["cannon",7,2],
+ ["soldier",0,3],["soldier",2,3],["soldier",4,3],["soldier",6,3],["soldier",8,3],
+ ["chariot",0,9],["horse",1,9],["elephant",2,9],["guard",3,9],["king",4,9],["guard",5,9],["elephant",6,9],["horse",7,9],["chariot",8,9],
+ ["cannon",1,7],["cannon",7,7],
+ ["soldier",0,6],["soldier",2,6],["soldier",4,6],["soldier",6,6],["soldier",8,6]
+];
+function fresh(){let b=Array.from({length:10},()=>Array(9).fill(null));for(const [t,x,y] of initial){b[y][x]={t,c:y<5?-1:1};}return {b,turn:1,ply:0,last:null};}
+let state=fresh(),history=[],selected=null,legalTargets=[],animating=false;
+const copy=s=>({b:s.b.map(r=>r.map(p=>p?{...p}:null)),turn:s.turn,ply:s.ply,last:s.last?{...s.last}:null});
+const inside=(x,y)=>x>=0&&x<9&&y>=0&&y<10;
+const palace=(x,y)=>x>=3&&x<=5&&(y<=2||y>=7);
+const riverSide=(c,y)=>c===1?y>=5:y<=4;
+const manhattan=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+const at=(s,x,y)=>inside(x,y)?s.b[y][x]:null;
+function findKing(s,c){for(let y=0;y<10;y++)for(let x=0;x<9;x++)if(at(s,x,y)?.t==="king"&&at(s,x,y).c===c)return{x,y};return null}
+function add(out,x,y,kind="move"){if(inside(x,y))out.push({x,y,kind});}
+function pseudo(s,x,y,attacks=false){
+ const p=at(s,x,y);if(!p)return[];let out=[],own=p.c,enemy=-own;
+ const addStep=(a,b)=>{const q=at(s,a,b);if(inside(a,b)&&(!q||(q.c===enemy&&(attacks||q.t!=="king"))))add(out,a,b,q?"capture":"move");};
+ if(p.t==="soldier"){
+  addStep(x,y-own);addStep(x-1,y);addStep(x+1,y);
+  if((own===1&&y<3)||(own===-1&&y>6)){
+   for(const [dx,dy] of [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]])addStep(x+dx,y+dy);
+  }
+ } else if(p.t==="promoted"||p.t==="dismounted"){
+  for(const [dx,dy] of [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]])addStep(x+dx,y+dy);
+ } else if(p.t==="king"){
+  for(const [dx,dy] of [[0,-1],[0,1],[-1,0],[1,0]]){let a=x+dx,b=y+dy;if(palace(a,b))addStep(a,b);}
+ } else if(p.t==="guard"){
+  for(const [dx,dy] of [[-1,-1],[1,-1],[-1,1],[1,1]]){let a=x+dx,b=y+dy;if(palace(a,b))addStep(a,b);}
+ } else if(p.t==="elephant"){
+  for(const [dx,dy] of [[-1,-1],[1,-1],[-1,1],[1,1]])for(const n of [1,2]){
+   let a=x+dx*n,b=y+dy*n;if(!inside(a,b))continue;
+   if(n===2&&at(s,x+dx,y+dy))continue;
+   const q=at(s,a,b);if(!q||(q.c===enemy&&(attacks||q.t!=="king")))add(out,a,b,q?"capture":"move");
+  }
+  for(const [dx,dy] of [[0,-1],[0,1],[-1,0],[1,0]])addStep(x+dx,y+dy);
+  out=out.filter(m=>!nearCannon(s,m.x,m.y,2));
+ } else if(p.t==="horse"){
+  // Reversed Xiangqi horse: take the diagonal step first, then the orthogonal step.
+  // The diagonal intermediate intersection blocks the move.
+  for(const [dx,dy] of [[1,2],[-1,2],[1,-2],[-1,-2],[2,1],[2,-1],[-2,1],[-2,-1]]){
+   const a=x+dx,b=y+dy,blockX=x+Math.sign(dx),blockY=y+Math.sign(dy);
+   if(!inside(a,b)||at(s,blockX,blockY))continue;
+   if(!riverSide(own,b))continue;
+   const q=at(s,a,b);if(!q||(q.c===enemy&&(attacks||q.t!=="king")))add(out,a,b,q?"capture":"move");
+  }
+  out=out.filter(m=>!nearCannon(s,m.x,m.y,1));
+ } else if(p.t==="chariot"||p.t==="cannon"){
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   let screened=false, distance=0;
+   for(let a=x+dx,b=y+dy;inside(a,b);a+=dx,b+=dy){
+    distance++;
+    
+    const q=at(s,a,b);
+    if(p.t==="chariot"){
+     if(palace(a,b)) break;
+     if(!q)add(out,a,b);else{if(q.c===enemy)add(out,a,b,"capture");break;}
+    }else{
+     if(!screened){if(!q)add(out,a,b);else screened=true;}
+     else if(q){if(q.c===enemy&&distance<=6)add(out,a,b,"cannon");break;}
+    }
+   }
+  }
+ }
+ return attacks?out:out.filter(m=>at(s,m.x,m.y)?.t!=="king");
+}
+function nearCannon(s,x,y,range){for(let yy=0;yy<10;yy++)for(let xx=0;xx<9;xx++){let p=at(s,xx,yy);if(p?.t==="cannon"&&manhattan({x,y},{x:xx,y:yy})<=range)return true;}return false}
+function attacked(s,x,y,by){
+ for(let yy=0;yy<10;yy++)for(let xx=0;xx<9;xx++){let p=at(s,xx,yy);if(p?.c===by){
+  // Cannon attack geometry: exactly one screen between cannon and target.
+  if(p.t==="cannon"&&(xx===x||yy===y)&&Math.abs(x-xx)+Math.abs(y-yy)<=6){let dx=Math.sign(x-xx),dy=Math.sign(y-yy),screens=0;for(let a=xx+dx,b=yy+dy;a!==x||b!==y;a+=dx,b+=dy)if(at(s,a,b))screens++;if(screens===1)return true;}
+  else if(p.t!=="cannon"&&pseudo(s,xx,yy,true).some(m=>m.x===x&&m.y===y))return true;
+ }}
+ return false;
+}
+function inCheck(s,c){const k=findKing(s,c);return !k||attacked(s,k.x,k.y,-c)}
+function applyMove(s,from,to){
+ let n=copy(s),p=n.b[from.y][from.x],target=n.b[to.y][to.x],captured=target?target.t:null;
+ if(target?.t==="horse"&&p.t!=="cannon"){
+  n.b[to.y][to.x]={t:"dismounted",c:target.c};
+ }else if(p.t==="cannon"&&target){
+  n.b[to.y][to.x]=null; // remote artillery strike: remove target, cannon stays at origin
+ }else{
+  n.b[to.y][to.x]=p;n.b[from.y][from.x]=null;
+  if(p.t==="soldier"&&((p.c===1&&to.y<3)||(p.c===-1&&to.y>6)))p.t="promoted";
+ }
+ n.turn=-s.turn;n.ply++;n.last={from,to,captured};return n;
+}
+function legalMoves(s,x,y){
+ let p=at(s,x,y);if(!p||p.c!==s.turn)return[];
+ return pseudo(s,x,y).filter(m=>{
+  let n=applyMove(s,{x,y},m);
+  return !inCheck(n,p.c);
+ });
+}
+function allLegal(s,c=s.turn){let a=[];for(let y=0;y<10;y++)for(let x=0;x<9;x++)if(at(s,x,y)?.c===c)for(let m of legalMoves(s,x,y))a.push({from:{x,y},to:m});return a;}
+function labelMove(s,from,to){let p=at(s,from.x,from.y);return `${p.c===1?"Red":"Black"} ${glyph[p.t][p.c===1?0:1]} ${files[from.x]}${from.y} → ${files[to.x]}${to.y}${to.kind==="cannon"?" (remote cannon strike)":to.kind==="capture"?" (capture)":""}`;}
+function statusText(){
+ const moves=allLegal(state),check=inCheck(state,state.turn);
+ if(!moves.length)return check?(state.turn===1?tr("checkmateRed"):tr("checkmateBlack")):tr("stalemate");
+ return (state.turn===1?tr("redTurn"):tr("blackTurn"))+(check?tr("check"):"");
+}
+function render(){
+ const board=document.getElementById("board");
+ board.innerHTML=`<svg id="board-art" viewBox="0 0 900 1000" preserveAspectRatio="none" aria-hidden="true">
+  <rect x="0" y="0" width="900" height="1000" fill="transparent"/>
+  <g class="board-line">
+   <path d="M50 50H850 M50 150H850 M50 250H850 M50 350H850 M50 450H850 M50 550H850 M50 650H850 M50 750H850 M50 850H850 M50 950H850"/>
+   <path d="M50 50V950 M150 50V450 M250 50V450 M350 50V450 M450 50V450 M550 50V450 M650 50V450 M750 50V450 M850 50V950"/>
+   <path d="M150 550V950 M250 550V950 M350 550V950 M450 550V950 M550 550V950 M650 550V950 M750 550V950"/>
+  </g>
+  <g class="palace-line"><path d="M350 50L550 250 M550 50L350 250 M350 750L550 950 M550 750L350 950"/></g>
+  <rect class="river-band" x="50" y="452" width="800" height="96"/>
+  <text class="river-label" x="450" y="512">楚 河 漢 界</text>
+ </svg>`;
+ const overlay=document.getElementById("board-art");
+ // Draw both Manhattan-distance exclusion diamonds around every Cannon.
+ for(let cy=0;cy<10;cy++)for(let cx=0;cx<9;cx++)if(at(state,cx,cy)?.t==="cannon"){
+  const px=50+cx*100,py=50+cy*100;
+  const outer=document.createElementNS("http://www.w3.org/2000/svg","polygon");
+  outer.setAttribute("points",`${px},${py-200} ${px+200},${py} ${px},${py+200} ${px-200},${py}`);
+  outer.setAttribute("class","range2-diamond");overlay.append(outer);
+  const inner=document.createElementNS("http://www.w3.org/2000/svg","polygon");
+  inner.setAttribute("points",`${px},${py-100} ${px+100},${py} ${px},${py+100} ${px-100},${py}`);
+  inner.setAttribute("class","range1-diamond");overlay.append(inner);
+ }
+ const moves=selected?legalTargets:[];
+ for(let y=0;y<10;y++)for(let x=0;x<9;x++){
+  const cell=document.createElement("button");cell.type="button";cell.className="piece-button";
+  cell.setAttribute("role","gridcell");cell.setAttribute("aria-label",`${files[x]}${9-y}${at(state,x,y)?" "+(at(state,x,y).c===1?"Red ":"Black ")+at(state,x,y).t:" empty"}`);
+  cell.style.setProperty("--px",`${(50+x*100)/9}%`);cell.style.setProperty("--py",`${(50+y*100)/10}%`);
+  const m=moves.find(z=>z.x===x&&z.y===y);
+  if(selected?.x===x&&selected?.y===y)cell.classList.add("selected");
+  if(m){cell.classList.add("legal");if(m.kind!=="move")cell.classList.add("capture");}
+  if(state.last&&((state.last.from.x===x&&state.last.from.y===y)||(state.last.to.x===x&&state.last.to.y===y)))cell.classList.add("last");
+  const piece=at(state,x,y);
+  if(piece){const span=document.createElement("span");span.setAttribute("aria-hidden","true");span.className=pieceClasses(piece);addPieceArtwork(span,piece);span.title=piece.t;cell.append(span);}
+  cell.addEventListener("click",()=>clickSquare(x,y));board.append(cell);
+ }
+ document.getElementById("status").textContent=statusText();
+ document.getElementById("undo").disabled=!history.length;
+ const last=state.last;document.getElementById("detail").textContent=last?`${tr("last")}: ${labelMove(history.length?history[history.length-1].state:state,last.from,last.to)}. ${selected?tr("choose"):tr("select")}`:tr("select");
+ const log=document.getElementById("log");log.innerHTML="";history.forEach(h=>{const li=document.createElement("li");li.textContent=h.note;log.append(li)});log.scrollTop=log.scrollHeight;
+}
+
+function pointPct(x,y){return {left:`${(50+x*100)/9}%`,top:`${(50+y*100)/10}%`};}
+function hideSource(from){const buttons=[...document.querySelectorAll('.piece-button')];const idx=from.y*9+from.x;const token=buttons[idx]?.querySelector('.piece');if(token)token.style.visibility='hidden';}
+function animateElement(el,from,to,duration=300){
+ const a=pointPct(from.x,from.y),b=pointPct(to.x,to.y);
+ el.style.setProperty("--gx",a.left);el.style.setProperty("--gy",a.top);document.getElementById("board").append(el);
+ return el.animate([{left:a.left,top:a.top,transform:"translate(-50%,-50%) scale(1)"},{left:b.left,top:b.top,transform:"translate(-50%,-50%) scale(1.08)"}],{duration,easing:"cubic-bezier(.2,.75,.25,1)",fill:"forwards"}).finished.catch(()=>{}).then(()=>el.remove());
+}
+async function performMove(from,to){
+ if(animating)return;animating=true;
+ const mover=at(state,from.x,from.y),target=at(state,to.x,to.y),board=document.getElementById("board");
+ if(mover?.t==="cannon"&&target){
+  // A deliberately slow, arcing cannonball flight: the Cannon itself never moves.
+  const ball=document.createElement("div");ball.className="cannonball";
+  const a=pointPct(from.x,from.y),b=pointPct(to.x,to.y);
+  ball.style.left=a.left;ball.style.top=a.top;board.append(ball);
+  await ball.animate([
+   {left:a.left,top:a.top,transform:"translate(-50%,-50%) translateY(0) scale(.72)"},
+   {left:`${((50+from.x*100)+(50+to.x*100))/18}%`,top:`${((50+from.y*100)+(50+to.y*100))/20}%`,transform:"translate(-50%,-50%) translateY(-115px) scale(1.25)"},
+   {left:b.left,top:b.top,transform:"translate(-50%,-50%) translateY(0) scale(1)"}
+  ],{duration:1900,easing:"ease-in-out",fill:"forwards"}).finished.catch(()=>{});
+  ball.remove();
+ }else if(mover?.t==="horse"&&target?.t!=="horse"){
+  hideSource(from);
+  // Visibly travel diagonal-first, then orthogonally, to emphasize the reversed horse rule.
+  const ghost=document.createElement("div");ghost.className="move-ghost";
+  const token=document.createElement("span");token.className=pieceClasses(mover);addPieceArtwork(token,mover);ghost.append(token);board.append(ghost);
+  const mid={x:from.x+Math.sign(to.x-from.x),y:from.y+Math.sign(to.y-from.y)};
+  const a=pointPct(from.x,from.y),m=pointPct(mid.x,mid.y),b=pointPct(to.x,to.y);
+  ghost.style.left=a.left;ghost.style.top=a.top;
+  await ghost.animate([
+   {left:a.left,top:a.top,transform:"translate(-50%,-50%)" ,offset:0},
+   {left:m.left,top:m.top,transform:"translate(-50%,-50%)",offset:.55},
+   {left:b.left,top:b.top,transform:"translate(-50%,-50%)",offset:1}
+  ],{duration:1050,easing:"ease-in-out",fill:"forwards"}).finished.catch(()=>{});
+  ghost.remove();
+ }else if(mover&&target?.t==="horse"){
+  hideSource(from);
+  // The attacker is repelled: animate it toward the Horseman, then back to its origin.
+  const ghost=document.createElement("div");ghost.className="move-ghost";
+  const token=document.createElement("span");token.className=pieceClasses(mover);addPieceArtwork(token,mover);ghost.append(token);
+  await animateElement(ghost,from,to,180);
+  const rebound=document.createElement("div");rebound.className="move-ghost";rebound.append(token.cloneNode(true));
+  await animateElement(rebound,to,from,220);
+ }else if(mover){
+  hideSource(from);
+  const ghost=document.createElement("div");ghost.className="move-ghost";
+  const token=document.createElement("span");token.className="piece "+(mover.c===1?"red":"black")+(["promoted","dismounted"].includes(mover.t)?" promoted":"");addPieceArtwork(token,mover);ghost.append(token);
+  await animateElement(ghost,from,to,260);
+ }
+ const note=labelMove(state,from,to);history.push({state:copy(state),note});state=applyMove(state,from,to);selected=null;legalTargets=[];animating=false;render();
+}
+
+function clickSquare(x,y){
+ if(animating||allLegal(state).length===0)return;
+ const p=at(state,x,y);
+ if(selected){
+  const m=legalTargets.find(z=>z.x===x&&z.y===y);
+  if(m){const from={...selected};performMove(from,m);return;}
+  if(p?.c===state.turn){selected={x,y};legalTargets=legalMoves(state,x,y);render();return;}
+  selected=null;legalTargets=[];render();return;
+ }
+ if(p?.c===state.turn){selected={x,y};legalTargets=legalMoves(state,x,y);render();}
+}
+document.getElementById("undo").onclick=()=>{if(!history.length)return;state=history.pop().state;selected=null;legalTargets=[];render()};
+document.getElementById("restart").onclick=()=>{state=fresh();history=[];selected=null;legalTargets=[];render()};
+document.getElementById('open-settings').onclick=()=>document.getElementById('settings-dialog').showModal();
+document.getElementById('close-settings').onclick=()=>document.getElementById('settings-dialog').close();
+document.getElementById("theme-select").addEventListener("input",e=>applyTheme(e.target.value));
+document.getElementById("theme-select").addEventListener("change",e=>applyTheme(e.target.value));
+applyTheme(currentTheme);
+document.getElementById('display-select').addEventListener('change',e=>{displayMode=e.target.value;localize();});
+document.getElementById('language').addEventListener('change',e=>{language=e.target.value;localize();});
+localize();
+</script>
+</body></html>
